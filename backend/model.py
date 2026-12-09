@@ -43,11 +43,11 @@ dane = pd.read_csv("data/alzheimers_disease_data.csv")
 #     plt.savefig(f'plots/{col}.png')
 #     plt.close()
 #
-# # Usunięcie zbędnych kolumn
-# columns_to_delete = ["PatientID", "DoctorInCharge", "Diagnosis"]
-# X = dane.drop(columns=[col for col in columns_to_delete if col in dane.columns])
-# y_raw = dane["Diagnosis"]  # Liczbowe 0 i 1 (bezpieczniejsze dla ROC-AUC)
-# y_labels = y_raw.map({0: "Zdrowy (0)", 1: "Alzheimer (1)"})  # Tekstowe do wykresów
+# Usunięcie zbędnych kolumn
+columns_to_delete = ["PatientID", "DoctorInCharge", "Diagnosis"]
+X = dane.drop(columns=[col for col in columns_to_delete if col in dane.columns])
+y_raw = dane["Diagnosis"]
+y_labels = y_raw.map({0: "Zdrowy (0)", 1: "Alzheimer (1)"})
 
 
 
@@ -197,8 +197,9 @@ elif switch == 4:
 
 
 
-    wybrane_kolumny_lr = wplyw_cech[wplyw_cech["Sila_wplywu"] > 0.5]["Cecha"].tolist()
+    wybrane_kolumny_lr = wplyw_cech[wplyw_cech["Sila_wplywu"] > 0.1]["Cecha"].tolist()
     X = X[wybrane_kolumny_lr]
+    print(X.info())
 
 X_train, X_test, y_train, y_test = train_test_split(
     X, y_raw, test_size=0.2, random_state=42, stratify=y_raw
