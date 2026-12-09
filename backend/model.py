@@ -3,12 +3,17 @@ import pandas as pd
 import plotly.express as px
 import umap
 import seaborn as sns
+import numpy as np
 from sklearn.decomposition import PCA
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.manifold import TSNE
 from sklearn.metrics import classification_report, roc_auc_score
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.svm import SVC
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.model_selection import GridSearchCV
 
 dane = pd.read_csv("data/alzheimers_disease_data.csv")
 
@@ -45,12 +50,21 @@ dane = pd.read_csv("data/alzheimers_disease_data.csv")
 # y_labels = y_raw.map({0: "Zdrowy (0)", 1: "Alzheimer (1)"})  # Tekstowe do wykresów
 
 
-switch = 3
+
+# 1 - PCA
+# 2 - tSNE
+# 3 - UMAP
+# 4 - Klasyfikacja waznosci modelem regresji liniowej. (domyślne)
+switch = 4
+model = 1 # 1-random forest, 2-svm, 3-kNN
+# best - switch=0, model=1
 
 X = pd.get_dummies(X)
 
 scaler = StandardScaler()
 X_scaled = scaler.fit_transform(X)
+if switch == 0:
+    X = X_scaled
 
 if switch == 1:
     pca = PCA(n_components=3)
@@ -136,11 +150,88 @@ elif switch == 3:
     fig.update_traces(marker=dict(size=3))
     fig.show()
 
+elif switch == 4:
+    X_train_lr, X_test_lr, y_train_lr, y_test_lr = train_test_split(
+        X, y_raw, test_size=0.2, random_state=42, stratify=y_raw
+    )
+
+    scaler_lr = StandardScaler()
+    X_train_scaled = scaler_lr.fit_transform(X_train_lr)
+    X_test_scaled = scaler_lr.transform(X_test_lr)
+
+    model_lr = LogisticRegression(max_iter=1000, random_state=42)
+    model_lr.fit(X_train_scaled, y_train_lr)
+
+    wplyw_cech = pd.DataFrame(
+        {
+            "Cecha": X.columns,
+            "Wspolczynnik": model_lr.coef_[0],
+            "Odds_Ratio": np.exp(model_lr.coef_[0]),
+            "Sila_wplywu": np.abs(model_lr.coef_[0]),
+        }
+    ).sort_values(by="Wspolczynnik", ascending=False)
+
+    plt.figure(figsize=(11, 9))
+    kolory = ["#d95f02" if c > 0 else "#2b5c8f" for c in wplyw_cech["Wspolczynnik"]]
+
+    sns.barplot(
+        data=wplyw_cech,
+        x="Wspolczynnik",
+        y="Cecha",
+        palette=kolory,
+        hue="Cecha",
+        legend=False,
+    )
+    plt.axvline(x=0, color="black", linewidth=1)
+    plt.title("Wpływ cech na diagnozę Alzheimera (Regresja Logistyczna)", fontsize=14)
+    plt.xlabel(
+        "Współczynnik ( < 0 zmniejsza ryzyko | > 0 zwiększa ryzyko )", fontsize=11
+    )
+    plt.ylabel("Cecha", fontsize=11)
+    plt.grid(True, linestyle="--", alpha=0.4)
+    plt.tight_layout()
+    plt.show()
+
+    y_pred_lr = model_lr.predict(X_test_scaled)
+    y_prob_lr = model_lr.predict_proba(X_test_scaled)[:, 1]
+
+
+
+    wybrane_kolumny_lr = wplyw_cech[wplyw_cech["Sila_wplywu"] > 0.5]["Cecha"].tolist()
+    X = X[wybrane_kolumny_lr]
+
 X_train, X_test, y_train, y_test = train_test_split(
     X, y_raw, test_size=0.2, random_state=42, stratify=y_raw
 )
 
-final_model = RandomForestClassifier(n_estimators=100, random_state=42)
+if model == 1:
+    final_model = RandomForestClassifier(n_estimators=100, random_state=42)
+elif model == 2:
+    final_model = SVC(kernel="rbf", C=1.0, gamma=0.01, probability=True, random_state=42)
+elif model == 3:
+    final_model = KNeighborsClassifier(n_neighbors=11, weights="uniform", metric="manhattan",p=1)
+
+# SVM GRIDSEARCH
+# param_grid = [
+#     {"kernel": ["linear"], "C": [0.1, 1, 10, 100]},
+#     {"kernel": ["rbf"], "C": [0.1, 1, 10, 100], "gamma": ["scale", 0.01, 0.1, 1]},
+#     {"kernel": ["poly"], "C": [0.1, 1, 10, 100], "gamma": ["scale", 0.01, 0.1, 1]}]
+#
+# grid_search = GridSearchCV(SVC(), param_grid, cv=5, scoring="f1_weighted", n_jobs=-1)
+
+#kNN GRIDSEARCH
+# param_grid = {
+#     "n_neighbors": [3, 5, 7, 9, 11, 15, 20, 25],
+#     "weights": ["uniform", "distance"],
+#     "metric": ["euclidean", "manhattan", "minkowski"],
+#     "p": [1, 2]}
+#
+# grid_search = GridSearchCV(KNeighborsClassifier(), param_grid=param_grid, cv=5, scoring="f1_weighted", n_jobs=-1)
+#
+# grid_search.fit(X_train, y_train)
+# print("Najlepsze parametry:", grid_search.best_params_)
+# print("Najlepszy wynik CV:", grid_search.best_score_)
+
 final_model.fit(X_train, y_train)
 
 y_pred = final_model.predict(X_test)
